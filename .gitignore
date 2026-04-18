@@ -1,0 +1,30 @@
+# Compiled output
+out/
+dist/
+target/
+*.class
+
+# H2 database files (personal data — do not commit)
+*.mv.db
+*.trace.db
+
+# Downloaded dependencies
+lib/
+
+# Temp build files
+sources.txt
+manifest.txt
+
+# Claude Code internal files
+.claude/
+
+# IDE and OS files
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Maven wrapper (not used here, but just in case)
+.mvn/repository/

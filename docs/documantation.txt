@@ -1,0 +1,160 @@
+
+### SQL Scripts ([sql/](sql/))
+| File | Purpose |
+|---|---|
+| [01_create_tables.sql](sql/01_create_tables.sql) | Creates `LabTrackDB` + all 4 tables with PKs, FKs, CHECK constraints |
+| [02_insert_data.sql](sql/02_insert_data.sql) | 5 locations, 10 equipment, 6 users, 8 loans |
+| [03_queries.sql](sql/03_queries.sql) | All 3 required reports + bonus + commented DML examples |
+
+### Java Application ([src/](src/main/java/com/labtrack/))
+| Layer | Files |
+|---|---|
+| **Entry point** | `Main.java` — DB connectivity check + main menu loop |
+| **DB config** | `DatabaseConnection.java` — JDBC singleton, edit host/user/password |
+| **Models** | `Location`, `Equipment`, `User`, `Loan` — POJOs with getters/setters |
+| **DAOs** | Full CRUD for all 4 tables; `LoanDAO.returnEquipment()` uses a transaction |
+| **Reports** | `ReportDAO` — 3 required reports + 1 bonus, all with JOIN + GROUP BY |
+| **Menus** | Console menus with input validation for every entity |
+
+### Documentation
+- [docs/ERD.md](docs/ERD.md) — Crow's Foot ERD + 3NF justification
+- [docs/DataDictionary.md](docs/DataDictionary.md) — full column-level data dictionary
+- [README.md](README.md) — setup & run instructions
+
+### To run
+1. Execute `sql/01_create_tables.sql` then `sql/02_insert_data.sql` in SSMS
+2. Edit `DatabaseConnection.java` with your SQL Server credentials
+3. `mvn package` → `java -jar target/lab-equipment-tracker-1.0.0-jar-with-dependencies.jar`
+
+
+# Entity-Relationship Diagram — Laboratory Equipment Tracking System
+## Crow's Foot Notation
+
+```
+LOCATIONS                    EQUIPMENT
++------------------+         +---------------------+
+| PK location_id   |1      ∞ | PK equipment_id     |
+|    lab_name      |-------- |    name             |
++------------------+         |    category         |
+                              |    status           |
+                              | FK location_id      |
+                              +---------------------+
+                                       |
+                                       | 1
+                                       |
+                                       | ∞
+                              +---------------------+
+                              |  LOANS              |
+USERS                         | PK loan_id          |
++------------------+    ∞     | FK equipment_id     |
+| PK user_id       |--------- | FK user_id          |
+|    name          | 1        |    borrow_date      |
+|    role          |          |    return_date      |
++------------------+          +---------------------+
+```
+
+## Relationships
+
+| Relationship               | Type       | Description                                       |
+|----------------------------|------------|---------------------------------------------------|
+| Locations → Equipment      | One-to-Many| One lab contains zero or more equipment items     |
+| Equipment → Loans          | One-to-Many| One piece of equipment appears in many loan records|
+| Users → Loans              | One-to-Many| One user can create many loan records             |
+
+## Third Normal Form (3NF) Compliance
+
+**1NF:** All attributes are atomic, every table has a primary key.
+
+**2NF:** No partial dependencies (all non-key attributes depend on the full PK).
+
+**3NF:** No transitive dependencies:
+- `Equipment.location_id` → references Locations table (not stored redundantly)
+- `Loans` only stores FKs; equipment name and user name live in their own tables
+- `lab_name` lives only in Locations, not duplicated in Equipment
+
+## Entity Descriptions
+
+### Locations
+Represents a physical laboratory room. A location can house many equipment items.
+
+### Equipment
+Represents an individual piece of lab equipment. Each item belongs to exactly one
+location and can be loaned many times over its lifetime.
+
+### Users
+Represents a person who can borrow equipment (student, researcher, faculty, staff).
+
+### Loans
+Junction entity that records a borrowing event. A NULL `return_date` means the item
+is still out on loan. A non-NULL `return_date` marks the item as returned.
+
+
+
+# Data Dictionary — Laboratory Equipment Tracking System
+
+---
+
+## Table: Locations
+
+| Column      | Data Type    | Constraints         | Description                        |
+|-------------|--------------|---------------------|------------------------------------|
+| location_id | INT          | PK, IDENTITY(1,1)   | Unique identifier for the lab      |
+| lab_name    | VARCHAR(100) | NOT NULL            | Descriptive name of the laboratory |
+
+---
+
+## Table: Equipment
+
+| Column       | Data Type    | Constraints                                          | Description                                 |
+|--------------|--------------|------------------------------------------------------|---------------------------------------------|
+| equipment_id | INT          | PK, IDENTITY(1,1)                                    | Unique identifier for the equipment item    |
+| name         | VARCHAR(100) | NOT NULL                                             | Common name of the equipment                |
+| category     | VARCHAR(50)  | NOT NULL                                             | Equipment type (Microscopy, Electronics…)   |
+| status       | VARCHAR(20)  | NOT NULL, DEFAULT 'Available', CHECK (see below)     | Current availability status                 |
+| location_id  | INT          | NOT NULL, FK → Locations(location_id)                | Lab where the item is stored                |
+
+**Status allowed values:** `Available` | `On Loan` | `Under Maintenance`
+
+---
+
+## Table: Users
+
+| Column  | Data Type    | Constraints                            | Description                         |
+|---------|--------------|----------------------------------------|-------------------------------------|
+| user_id | INT          | PK, IDENTITY(1,1)                      | Unique identifier for the user      |
+| name    | VARCHAR(100) | NOT NULL                               | Full name of the user               |
+| role    | VARCHAR(50)  | NOT NULL, CHECK (see below)            | User's role in the institution      |
+
+**Role allowed values:** `Student` | `Researcher` | `Faculty` | `Staff`
+
+---
+
+## Table: Loans
+
+| Column       | Data Type | Constraints                              | Description                                           |
+|--------------|-----------|------------------------------------------|-------------------------------------------------------|
+| loan_id      | INT       | PK, IDENTITY(1,1)                        | Unique identifier for the loan record                 |
+| equipment_id | INT       | NOT NULL, FK → Equipment(equipment_id)   | Equipment being borrowed                              |
+| user_id      | INT       | NOT NULL, FK → Users(user_id)            | User who borrowed the equipment                       |
+| borrow_date  | DATE      | NOT NULL, DEFAULT GETDATE()              | Date the equipment was taken out                      |
+| return_date  | DATE      | NULL                                     | Date returned; NULL = item still on loan              |
+
+**Business rule:** `return_date >= borrow_date` (enforced by CHECK constraint)
+
+---
+
+## Indexes and Keys Summary
+
+| Table     | Key Type | Column(s)            |
+|-----------|----------|----------------------|
+| Locations | PK       | location_id          |
+| Equipment | PK       | equipment_id         |
+| Equipment | FK       | location_id          |
+| Users     | PK       | user_id              |
+| Loans     | PK       | loan_id              |
+| Loans     | FK       | equipment_id         |
+| Loans     | FK       | user_id              |
+
+
+
+
